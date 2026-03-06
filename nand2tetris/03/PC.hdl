@@ -1,0 +1,26 @@
+// This file is part of www.nand2tetris.org
+// and the book "The Elements of Computing Systems"
+// by Nisan and Schocken, MIT Press.
+// File name: projects/3/a/PC.hdl
+/**
+ * A 16-bit counter.
+ * if      reset(t): out(t+1) = 0
+ * else if load(t):  out(t+1) = in(t)
+ * else if inc(t):   out(t+1) = out(t) + 1
+ * else              out(t+1) = out(t)
+ */
+CHIP PC {
+    IN in[16], reset, load, inc;
+    OUT out[16];
+    
+    PARTS:
+    Inc16(in=fb , out=regInc);
+    /*
+    Or8Way(in[2]=reset, in[1]=load, in[0]=inc, out=isLoad);
+    Register(in=m2, load=isLoad, out=regOut, out=out);
+    */
+    Register(in=m2, load=true, out=fb, out=out);
+    Mux16(a=fb, b=regInc, sel=inc, out=m0);
+    Mux16(a=m0, b=in, sel=load, out=m1);
+    Mux16(a=m1, b=false, sel=reset, out=m2);
+}
