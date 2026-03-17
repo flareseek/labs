@@ -59,7 +59,7 @@ impl Parser {
 
         match instruction_type {
             InstructionType::AInstruction => line.strip_prefix('@').unwrap(),
-            InstructionType::LInstruction => &line[1..(self.asm_lines.len() - 1)],
+            InstructionType::LInstruction => &line[1..(line.len() - 1)],
             InstructionType::CInstruction => panic!("symbol() called on C-instruction"),
         }
     }
