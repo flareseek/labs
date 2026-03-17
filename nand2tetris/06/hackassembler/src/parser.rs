@@ -13,6 +13,14 @@ pub struct Parser {
 }
 
 impl Parser {
+    pub fn reset(&mut self) {
+        self.current_line_index = 0;
+    }
+
+    pub fn current_line_index(&self) -> usize {
+        self.current_line_index
+    }
+
     pub fn new(file_path: impl AsRef<Path>) -> io::Result<Self> {
         let file_path = file_path.as_ref();
         let source_text = std::fs::read_to_string(file_path)?;
