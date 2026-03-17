@@ -19,21 +19,13 @@ fn main() {
                 binary_lines.push(format!("0{:015b}", n));
             }
             parser::InstructionType::CInstruction => {
-                let dest_str = parser.dest();
-                let comp_str = parser.comp();
-                let jump_str = parser.jump();
-
-                println!("dest: {}, comp: {}, jump: {}", dest_str, comp_str, jump_str);
-
-                let dest = Code::dest(dest_str);
-                let comp = Code::comp(comp_str);
-                let jump = Code::jump(jump_str);
+                let dest = Code::dest(parser.dest());
+                let comp = Code::comp(parser.comp());
+                let jump = Code::jump(parser.jump());
 
                 binary_lines.push(format!("111{}{}{}", comp, dest, jump));
             }
-            parser::InstructionType::LInstruction => {
-                todo!()
-            }
+            parser::InstructionType::LInstruction => {}
         }
         parser.advance();
     }
