@@ -1,0 +1,21 @@
+@7
+D=A
+@SP
+M=M+1
+A=M-1
+M=D
+@8
+D=A
+@SP
+M=M+1
+A=M-1
+M=D
+// add (x + y)
+@SP
+AM=M-1
+D=M
+A=A-1
+M=D+M
+(STOP)
+@STOP
+0;JMP
