@@ -52,6 +52,12 @@ impl Parser {
             "add" | "sub" | "neg" | "eq" | "gt" | "lt" | "and" | "or" | "not" => {
                 Some(CommandType::ARITHMETIC)
             }
+            "label" => Some(CommandType::LABEL),
+            "goto" => Some(CommandType::GOTO),
+            "if-goto" => Some(CommandType::IF),
+            "function" => Some(CommandType::FUNCTION),
+            "return" => Some(CommandType::RETURN),
+            "call" => Some(CommandType::CALL),
             _ => None,
         }
     }
