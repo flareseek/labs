@@ -1,0 +1,99 @@
+<style>
+  body { margin: 0; }
+
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100dvh;
+  }
+</style>
+
+<canvas></canvas>
+
+<script type="module">
+async function main() {
+  const adapter = await navigator.gpu?.requestAdapter();
+  const device = await adapter?.requestDevice();
+  if (!device) {
+    fail('need a browser that supports webGPU');
+    return;
+  }
+  const canvas = document.querySelector('canvas');
+  const dpr = window.devicePixelRatio;
+  canvas.width = canvas.clientWidth * dpr;
+  canvas.height = canvas.clientHeight * dpr;
+
+  const context = canvas.getContext('webgpu');
+  const presentationFormat = navigator.gpu.getPreferredCanvasFormat();
+  context.configure({
+    device,
+    format: presentationFormat,
+  });
+
+  const module = device.createShaderModule({
+    label: 'our hardcoded red triangle shaders',
+    code: /* wgsl */ `
+      @vertex fn vs(@builtin(vertex_index) vertexIndex : u32) -> @builtin(position) vec4f {
+        let pos = array(
+          vec2f(0.0, 0.5), // top center
+          vec2f(-0.5, -0.5), // bottom left
+          vec2f(0.5, -0.5) // bottom right
+        );
+        return vec4f(pos[vertexIndex], 0.0, 1.0);
+      }
+
+      @fragment fn fs() -> @location(0) vec4f {
+        return vec4f(0.0, 0.0, 0.0, 1.0);
+      }
+      `
+  });
+
+  const pipeline = device.createRenderPipeline({
+    label: 'our hardcoded red triangle pipeline',
+    layout: 'auto',
+    vertex: {
+      entryPoint: 'vs',
+      module,
+    },
+    fragment: {
+      entryPoint: 'fs',
+      module,
+      targets: [{ format: presentationFormat }],
+    },
+  });
+
+  const renderPassDescriptor = {
+    label: 'our basic canvas renderPass',
+    colorAttachments: [
+      {
+        view: undefined, // Assigned later
+        clearValue: [1.0, 1.0, 1.0, 1.0],
+        loadOp: 'clear',
+        storeOp: 'store',
+      },
+    ],
+  }
+
+  function render() {
+    // 캔버스 컨텍스트에서 현재 텍스처를 가져와
+    // 렌더링할 대상 텍스처로 설정합니다.
+    renderPassDescriptor.colorAttachments[0].view =
+        context.getCurrentTexture().createView();
+
+    // 명령어 인코딩을 시작하기 위해 커맨드 인코더를 만듭니다.
+    const encoder = device.createCommandEncoder({ label: 'our encoder' });
+
+    // 렌더링 전용 명령어를 인코딩하기 위해 렌더 패스 인코더를 만듭니다.
+    const pass = encoder.beginRenderPass(renderPassDescriptor);
+    pass.setPipeline(pipeline);
+    pass.draw(3);  // 정점 셰이더를 3번 호출합니다.
+    pass.end();
+
+    const commandBuffer = encoder.finish();
+    device.queue.submit([commandBuffer]);
+  }
+  render();
+}
+
+main();
+</script>
