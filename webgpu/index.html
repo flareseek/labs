@@ -31,68 +31,70 @@ async function main() {
   });
 
   const module = device.createShaderModule({
-    label: 'our hardcoded red triangle shaders',
+    label: 'doubling compute module',
     code: /* wgsl */ `
-      @vertex fn vs(@builtin(vertex_index) vertexIndex : u32) -> @builtin(position) vec4f {
-        let pos = array(
-          vec2f(0.0, 0.5), // top center
-          vec2f(-0.5, -0.5), // bottom left
-          vec2f(0.5, -0.5) // bottom right
-        );
-        return vec4f(pos[vertexIndex], 0.0, 1.0);
-      }
+        @group(0) @binding(0)
+        var<storage, read_write> data: array<f32>;
 
-      @fragment fn fs() -> @location(0) vec4f {
-        return vec4f(0.0, 0.0, 0.0, 1.0);
-      }
+        @compute @workgroup_size(1)
+        fn computeSomething(@builtin(global_invocation_id) id: vec3u) {
+            let i = id.x;
+            data[i] = data[i] * 2.0;
+        }
       `
   });
 
-  const pipeline = device.createRenderPipeline({
-    label: 'our hardcoded red triangle pipeline',
+  const pipeline = device.createComputePipeline({
+    label: 'doubling compute pipeline',
     layout: 'auto',
-    vertex: {
-      entryPoint: 'vs',
+    compute: {
       module,
-    },
-    fragment: {
-      entryPoint: 'fs',
-      module,
-      targets: [{ format: presentationFormat }],
     },
   });
 
-  const renderPassDescriptor = {
-    label: 'our basic canvas renderPass',
-    colorAttachments: [
-      {
-        view: undefined, // Assigned later
-        clearValue: [1.0, 1.0, 1.0, 1.0],
-        loadOp: 'clear',
-        storeOp: 'store',
-      },
+  const input = new Float32Array([1, 3, 5]);
+  const workBuffer = device.createBuffer({
+    label: 'work buffer',
+    size: input.byteLength,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
+  });
+  device.queue.writeBuffer(workBuffer, 0, input);
+
+  const resultBuffer = device.createBuffer({
+    label: 'result buffer',
+    size: input.byteLength,
+    usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+  });
+
+  const bindGroup = device.createBindGroup({
+    label: 'bindGroup for work buffer',
+    layout: pipeline.getBindGroupLayout(0),
+    entries: [
+        { binding: 0, resource: workBuffer },
     ],
-  }
+  });
 
-  function render() {
-    // 캔버스 컨텍스트에서 현재 텍스처를 가져와
-    // 렌더링할 대상 텍스처로 설정합니다.
-    renderPassDescriptor.colorAttachments[0].view =
-        context.getCurrentTexture().createView();
+  const encoder = device.createCommandEncoder({
+    label: 'doubling encoder',
+  });
+  const pass = encoder.beginComputePass({
+    label: 'doubling compute pass',
+  });
+  pass.setPipeline(pipeline);
+  pass.setBindGroup(0, bindGroup);
+  pass.dispatchWorkgroups(input.length);
+  pass.end();
 
-    // 명령어 인코딩을 시작하기 위해 커맨드 인코더를 만듭니다.
-    const encoder = device.createCommandEncoder({ label: 'our encoder' });
+  encoder.copyBufferToBuffer(workBuffer, 0, resultBuffer, 0, resultBuffer.size);
 
-    // 렌더링 전용 명령어를 인코딩하기 위해 렌더 패스 인코더를 만듭니다.
-    const pass = encoder.beginRenderPass(renderPassDescriptor);
-    pass.setPipeline(pipeline);
-    pass.draw(3);  // 정점 셰이더를 3번 호출합니다.
-    pass.end();
+  const commandBuffer = encoder.finish();
+  device.queue.submit([commandBuffer]);
 
-    const commandBuffer = encoder.finish();
-    device.queue.submit([commandBuffer]);
-  }
-  render();
+  await resultBuffer.mapAsync(GPUMapMode.READ);
+  const result = new Float32Array(resultBuffer.getMappedRange());
+  console.log('input: ', input);
+  console.log('result: ', result);
+  resultBuffer.unmap();
 }
 
 main();
