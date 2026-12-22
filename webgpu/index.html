@@ -36,6 +36,8 @@ async function main() {
             @builtin(position) position: vec4f,
             @location(0) color: vec4f,
         }
+        // vs에서 position은 리턴할 정점 값
+        // 0번 자리에 color를 담아 보냈기 때문에 보간된 색상이 들어오는 것
         @vertex fn vs(@builtin(vertex_index) vertexIndex : u32) -> OurVertexShaderOutput {
             let pos = array(
                 vec2f(0.0, 0.5), // top center
@@ -55,8 +57,16 @@ async function main() {
             return vsOutput;
         }
 
+        // FS는 래스터화 이후 생성된 각 프래그먼트의 색상을 계산하기 위해 실행된다.
+        // @builtin(position)으로 현재 프래그먼트의 화면상 위치를 받고,
+        // @location(0) color로 이미 보간된 색상 값을 받는다.
         @fragment fn fs(fsInput: OurVertexShaderOutput) -> @location(0) vec4f {
-            return fsInput.color;
+            let red = vec4f(1.0, 0.0, 0.0, 1.0);
+            let cyan = vec4f(0.0, 1.0, 1.0, 1.0);
+            let grid = vec2u(fsInput.position.xy) / 8;
+            let checker = (grid.x + grid.y) % 2 == 1;
+
+            return select(red, cyan, checker);
         }
         `
   });
