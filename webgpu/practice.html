@@ -1,0 +1,122 @@
+<style>
+html, body {
+  margin: 0;
+  height: 100%;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+</style>
+
+<script type="module">
+start();
+async function start() {
+  if (!navigator.gpu) {
+    console.errror('this browser does not support webGPU');
+    return;
+  }
+  const adapter = await navigator.gpu.requestAdapter();
+  if (!adapter) {
+    console.error('failed to get GPU adapter');
+    return;
+  }
+
+  const device = await adapter.requestDevice();
+  device.lost.then((info) => {
+    console.error('device lost', info);
+    if (info.reason !== 'destroyed') {
+      start();
+    }
+  });
+
+  main(device);
+}
+async function main(device) {
+  const canvas = document.querySelector('#app');
+  const observer = new ResizeObserver(entries => {
+    for (const entry of entries) {
+      const canvas = entry.target;
+      const width = entry.contentBoxSize[0].inlineSize;
+      const height = entry.contentBoxSize[0].blockSize;
+      canvas.width = Math.max(1, Math.min(width, device.limits.maxTextureDimension2D));
+      canvas.height = Math.max(1, Math.min(height, device.limits.maxTextureDimension2D));
+    }
+    render();
+  });
+  observer.observe(canvas);
+
+  const context = canvas.getContext('webgpu');
+  const presentationFormat = navigator.gpu.getPreferredCanvasFormat();
+  context.configure({
+    device,
+    format: presentationFormat,
+  });
+
+  const triangleShaderModule = device.createShaderModule({
+    label: 'triangle shader module',
+    code: /* wgsl */ `
+        const pos = array(
+            vec2f(0.0, 0.5), // top center
+            vec2f(-0.5, -0.5), // bottom left
+            vec2f(0.5, -0.5) // bottom right
+        );
+
+        // 정점 계산하고
+        @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+            return vec4f(pos[i], 0.0, 1.0);
+        }
+
+        // 지금 triangle-strip이라 3개의 정점이 모였고 그 픽셀들을 어떻게 칠할지
+        @fragment fn fs() -> @location(0) vec4f {
+            return vec4f(0.0, 0.0, 0.0, 1.0);
+        }
+    `
+  });
+
+  const pipeline = device.createRenderPipeline({
+    layout: 'auto', // 바인딩 된게 없으므로
+    primitive: {
+      topology: 'triangle-strip',
+    },
+    vertex: {
+      entryPoint: 'vs',
+      module: triangleShaderModule,
+    },
+    fragment: {
+      entryPoint: 'fs',
+      module: triangleShaderModule,
+      targets: [{ format: presentationFormat }],
+    }
+  });
+
+  const renderPassDescriptor = {
+    label: 'our basic canvas renderPass',
+    colorAttachments: [
+      {
+        view: undefined,
+        clearValue: [1.0, 1.0, 1.0, 1.0],
+        loadOp: 'clear',
+        storeOp: 'store',
+      },
+    ],
+  }
+
+  const render = () => {
+    renderPassDescriptor.colorAttachments[0].view =
+        context.getCurrentTexture().createView();
+
+    const encoder = device.createCommandEncoder({ label: 'our command encoder' });
+    const pass = encoder.beginRenderPass(renderPassDescriptor);
+    pass.setPipeline(pipeline);
+    pass.draw(3);
+    pass.end();
+    const commandBuffer = encoder.finish();
+    device.queue.submit([commandBuffer]);
+  }
+
+}
+</script>
+
+<canvas id="app"></canvas>
