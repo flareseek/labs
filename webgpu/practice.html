@@ -3,12 +3,22 @@ html, body {
   margin: 0;
   height: 100%;
 }
+.wrap {
+    display: flex;
+    width: 100%;
+    height: 100%;
+}
 canvas {
   display: block;
-  width: 100%;
+  width: 50%;
   height: 100%;
 }
 </style>
+
+<div class="wrap">
+    <canvas id="app0"></canvas>
+    <canvas id="app1"></canvas>
+</div>
 
 <script type="module">
 start();
@@ -34,25 +44,22 @@ async function start() {
   main(device);
 }
 async function main(device) {
-  const canvas = document.querySelector('#app');
-  const observer = new ResizeObserver(entries => {
-    for (const entry of entries) {
-      const canvas = entry.target;
-      const width = entry.contentBoxSize[0].inlineSize;
-      const height = entry.contentBoxSize[0].blockSize;
-      canvas.width = Math.max(1, Math.min(width, device.limits.maxTextureDimension2D));
-      canvas.height = Math.max(1, Math.min(height, device.limits.maxTextureDimension2D));
-    }
-    render();
-  });
-  observer.observe(canvas);
+  const canvas = [
+    document.querySelector('#app0'),
+    document.querySelector('#app1'),
+  ];
+  const context = [
+    canvas[0].getContext('webgpu'),
+    canvas[1].getContext('webgpu'),
+  ];
 
-  const context = canvas.getContext('webgpu');
   const presentationFormat = navigator.gpu.getPreferredCanvasFormat();
-  context.configure({
-    device,
-    format: presentationFormat,
-  });
+  for (const ctx of context) {
+    ctx.configure({
+      device,
+      format: presentationFormat,
+    });
+  }
 
   const triangleShaderModule = device.createShaderModule({
     label: 'triangle shader module',
@@ -68,9 +75,17 @@ async function main(device) {
             return vec4f(pos[i], 0.0, 1.0);
         }
 
+        struct FragmentOutput {
+            @location(0) first: vec4f,
+            @location(1) second: vec4f,
+        }
+
         // 지금 triangle-strip이라 3개의 정점이 모였고 그 픽셀들을 어떻게 칠할지
-        @fragment fn fs() -> @location(0) vec4f {
-            return vec4f(0.0, 0.0, 0.0, 1.0);
+        @fragment fn fs() -> FragmentOutput {
+            var out: FragmentOutput;
+            out.first = vec4f(0.0, 0.0, 0.0, 1.0);
+            out.second = vec4f(1.0, 1.0, 0.0, 1.0);
+            return out;
         }
     `
   });
@@ -87,7 +102,7 @@ async function main(device) {
     fragment: {
       entryPoint: 'fs',
       module: triangleShaderModule,
-      targets: [{ format: presentationFormat }],
+      targets: [{ format: presentationFormat }, { format: presentationFormat }],
     }
   });
 
@@ -100,12 +115,20 @@ async function main(device) {
         loadOp: 'clear',
         storeOp: 'store',
       },
+      {
+        view: undefined,
+        clearValue: [0.0, 0.0, 0.0, 1.0],
+        loadOp: 'clear',
+        storeOp: 'store',
+      },
     ],
   }
 
   const render = () => {
     renderPassDescriptor.colorAttachments[0].view =
-        context.getCurrentTexture().createView();
+        context[0].getCurrentTexture().createView();
+    renderPassDescriptor.colorAttachments[1].view =
+        context[1].getCurrentTexture().createView();
 
     const encoder = device.createCommandEncoder({ label: 'our command encoder' });
     const pass = encoder.beginRenderPass(renderPassDescriptor);
@@ -116,7 +139,18 @@ async function main(device) {
     device.queue.submit([commandBuffer]);
   }
 
+  const observer = new ResizeObserver(entries => {
+    for (const entry of entries) {
+      const width = entry.contentBoxSize[0].inlineSize;
+      const height = entry.contentBoxSize[0].blockSize;
+      const w = Math.max(1, Math.min(width, device.limits.maxTextureDimension2D));
+      const h = Math.max(1, Math.min(height, device.limits.maxTextureDimension2D));
+
+      canvas[0].width = canvas[1].width = w;
+      canvas[0].height = canvas[1].height = h;
+    }
+    render();
+  });
+  observer.observe(canvas[0]);
 }
 </script>
-
-<canvas id="app"></canvas>
