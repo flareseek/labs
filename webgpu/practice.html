@@ -98,10 +98,10 @@ async function main(device) {
         }
 
         // 지금 triangle-strip이라 3개의 정점이 모였고 그 픽셀들을 어떻게 칠할지
-        @fragment fn fs(@location(0) first: vec4f, @location(1) second: vec4f) -> FragmentOutput {
+        @fragment fn fs(fv: FragmentOutput) -> FragmentOutput {
             var out: FragmentOutput;
-            out.first = first;
-            out.second = second;
+            out.first = fv.first;
+            out.second = fv.second;
             return out;
         }
     `
