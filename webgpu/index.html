@@ -13,6 +13,17 @@ canvas {
 <canvas></canvas>
 
 <script type="module">
+const rand = (min, max) => {
+  if (min === undefined) {
+     min = 0;
+     max = 1;
+  } else if (max === undefined) {
+     max = min;
+     min = 0;
+  }
+  return min + Math.random() * (max - min);
+}
+
 async function main() {
   const adapter = await navigator.gpu?.requestAdapter();
   const device = await adapter?.requestDevice();
@@ -73,25 +84,39 @@ async function main() {
     4 * 4 + // color
     2 * 4 + // scale
     2 * 4;  // offset
-  const uniformBuffer = device.createBuffer({
-    size: uniformBufferSize,
-    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-  });
 
-  const uniformValues = new Float32Array(uniformBufferSize/4);
   const kColorOffset = 0;
   const kScaleOffset = 4;
   const kOffsetOffset = 6;
+  const kNumObjects = 100;
+  const objectInfos = [];
 
-  uniformValues.set([0, 1, 0, 1], kColorOffset);
-  uniformValues.set([-0.5, -0.25], kOffsetOffset);
+  for (let i = 0; i < kNumObjects; ++i) {
+    const uniformBuffer = device.createBuffer({
+      label: `uniform buffer for obj: ${i}`,
+      size: uniformBufferSize,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
 
-  const bindGroup = device.createBindGroup({
-    layout: pipeline.getBindGroupLayout(0),
-    entries: [
-      { binding: 0, resource: uniformBuffer },
-    ]
-  });
+    const uniformValues = new Float32Array(uniformBufferSize/4);
+    uniformValues.set([rand(), rand(), rand(), 1], kColorOffset);
+    uniformValues.set([rand(-0.9, 0.9), rand(-0.9, 0.9)], kOffsetOffset);
+
+    const bindGroup = device.createBindGroup({
+      label: `bind group for obj: ${i}`,
+      layout: pipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: uniformBuffer },
+      ]
+    });
+
+    objectInfos.push({
+      scale: rand(0.2, 0.5),
+      uniformBuffer,
+      uniformValues,
+      bindGroup,
+    });
+  }
 
   const renderPassDescriptor = {
     label: 'our basic canvas renderPass',
@@ -107,9 +132,6 @@ async function main() {
 
   function render() {
     const aspect = canvas.width / canvas.height;
-    uniformValues.set([0.5 / aspect, 0.5], kScaleOffset);
-
-    device.queue.writeBuffer(uniformBuffer, 0, uniformValues);
 
     // 캔버스 컨텍스트에서 현재 텍스처를 가져와
     // 렌더링할 대상 텍스처로 설정합니다.
@@ -122,8 +144,13 @@ async function main() {
     // 렌더링 전용 명령어를 인코딩하기 위해 렌더 패스 인코더를 만듭니다.
     const pass = encoder.beginRenderPass(renderPassDescriptor);
     pass.setPipeline(pipeline);
-    pass.setBindGroup(0, bindGroup);
-    pass.draw(3);  // 정점 셰이더를 3번 호출합니다.
+
+    for (const {scale, bindGroup, uniformBuffer, uniformValues} of objectInfos) {
+      uniformValues.set([scale / aspect, scale], kScaleOffset);
+      pass.setBindGroup(0, bindGroup);
+      device.queue.writeBuffer(uniformBuffer, 0, uniformValues);
+      pass.draw(3);  // 정점 셰이더를 3번 호출합니다.
+    }
     pass.end();
 
     const commandBuffer = encoder.finish();
