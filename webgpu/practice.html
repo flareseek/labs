@@ -70,9 +70,26 @@ async function main(device) {
             vec2f(0.5, -0.5) // bottom right
         );
 
+        const color = array(
+            vec4f(1.0, 0.0, 0.0, 1.0), // red
+            vec4f(0.0, 1.0, 0.0, 1.0), // green
+            vec4f(0.0, 0.0, 1.0, 1.0) // blue
+        );
+
+        struct vsOutput {
+            @builtin(position) position: vec4f,
+            @location(0) color1: vec4f,
+            @location(1) color2: vec4f,
+        }
+
         // 정점 계산하고
-        @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
-            return vec4f(pos[i], 0.0, 1.0);
+        @vertex fn vs(@builtin(vertex_index) i: u32) -> vsOutput {
+            let vsout: vsOutput = vsOutput(
+                vec4f(pos[i], 0.0, 1.0),
+                color[i],
+                color[(i + 1) % 3],
+            );
+            return vsout;
         }
 
         struct FragmentOutput {
@@ -81,10 +98,10 @@ async function main(device) {
         }
 
         // 지금 triangle-strip이라 3개의 정점이 모였고 그 픽셀들을 어떻게 칠할지
-        @fragment fn fs() -> FragmentOutput {
+        @fragment fn fs(@location(0) first: vec4f, @location(1) second: vec4f) -> FragmentOutput {
             var out: FragmentOutput;
-            out.first = vec4f(0.0, 0.0, 0.0, 1.0);
-            out.second = vec4f(1.0, 1.0, 0.0, 1.0);
+            out.first = first;
+            out.second = second;
             return out;
         }
     `
