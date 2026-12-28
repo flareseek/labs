@@ -1,6 +1,8 @@
 import socket
 import time
+from selectors import EVENT_READ, EVENT_WRITE, DefaultSelector
 
+selector = DefaultSelector()
 def get(path):
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.setblocking(False)
@@ -9,23 +11,22 @@ def get(path):
     except BlockingIOError:
         pass
 
+    selector.register(sock.fileno(), EVENT_WRITE)
+    selector.select()
+    selector.unregister(sock.fileno())
     request = f'GET {path} HTTP/1.0\r\n\r\n'
-    while True:
-        try:
-            sock.send(request.encode())
-            break
-        except (BlockingIOError, OSError):
-            pass
+    sock.send(request.encode())
 
     chunks = []
     while True:
-        try:
-            chunk = sock.recv(1000)
-            if not chunk:
-                break;
-            chunks.append(chunk)
-        except BlockingIOError:
-            print('다른 작업')
+        selector.register(sock.fileno(), EVENT_READ)
+        selector.select()
+        selector.unregister(sock.fileno())
+
+        chunk = sock.recv(1000)
+        if not chunk:
+            break;
+        chunks.append(chunk)
     sock.close()
     print((b''.join(chunks)).decode().split('\n')[0])
 
