@@ -2,6 +2,18 @@ import socket
 import time
 from selectors import EVENT_READ, EVENT_WRITE, DefaultSelector
 
+
+class Future:
+    def __init__(self):
+       self._callbacks = []
+
+    def add_done_callback(self, cb):
+        self._callbacks.append(cb)
+
+    def resolve(self):
+        for callback in self._callbacks:
+            callback()
+
 selector = DefaultSelector()
 
 def get(path):
@@ -12,13 +24,17 @@ def get(path):
     except BlockingIOError:
         pass
 
-    cb = lambda: connected(sock, path)
-    selector.register(sock.fileno(), EVENT_WRITE, data=cb)
+    future = Future()
+    future.add_done_callback(lambda: connected(sock, path))
+    selector.register(sock.fileno(), EVENT_WRITE, data=future)
 
 def read_chunk(sock, chunks):
     chunk = sock.recv(1000)
     if chunk:
         chunks.append(chunk)
+        future = Future()
+        future.add_done_callback(lambda: read_chunk(sock, chunks))
+        selector.modify(sock.fileno(), EVENT_READ, data=future)
     else:
         selector.unregister(sock.fileno())
         sock.close()
@@ -30,9 +46,10 @@ def connected(sock, path):
     sock.send(request.encode())
 
     chunks = []
-    cb = lambda: read_chunk(sock, chunks)
+    future = Future()
+    future.add_done_callback(lambda: read_chunk(sock, chunks))
     # 해당 fd의 감시 이벤트를 READ 로 변경, READ 이벤트 감지되면 cb 실행
-    selector.modify(sock.fileno(), EVENT_READ, data=cb)
+    selector.modify(sock.fileno(), EVENT_READ, data=future)
     # selector.register(sock.fileno(), EVENT_READ, data=cb)
 
 start = time.time()
@@ -41,6 +58,7 @@ get('/bar')
 
 while selector.get_map():
     for event, _ in selector.select():
-        event.data()
+        future = event.data
+        future.resolve()
 
 print('took %.2f second' % (time.time() - start))
