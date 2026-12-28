@@ -3,6 +3,18 @@ import time
 from selectors import EVENT_READ, EVENT_WRITE, DefaultSelector
 
 
+class Task:
+    def __init__(self, coroutine):
+        self._coroutine = coroutine
+        self.step()
+
+    def step(self):
+        try:
+            future = next(self._coroutine)
+        except StopIteration:
+            return
+        future.add_done_callback(self.step)
+
 class Future:
     def __init__(self):
        self._callbacks = []
@@ -25,36 +37,37 @@ def get(path):
         pass
 
     future = Future()
-    future.add_done_callback(lambda: connected(sock, path))
     selector.register(sock.fileno(), EVENT_WRITE, data=future)
+    yield future
+    selector.unregister(sock.fileno())
 
-def read_chunk(sock, chunks):
-    chunk = sock.recv(1000)
-    if chunk:
-        chunks.append(chunk)
-        future = Future()
-        future.add_done_callback(lambda: read_chunk(sock, chunks))
-        selector.modify(sock.fileno(), EVENT_READ, data=future)
-    else:
-        selector.unregister(sock.fileno())
-        sock.close()
-        print((b''.join(chunks)).decode().split('\n')[0])
+    # 1. 빈 future 객체 만들어서 write event 발생시 사용할 data에 넣음
+    # 2. 해당 future yield
+    # 3. Task에서 future 받아옴
+    # 4. 그 future의 callback에 다음 step에 대한 정보 넣음
+    # 5. 이벤트 발생시 이벤트 루프가 감지해서 future의 callback 실행 (resolve)
+    # 6. 이 지점부터 다시 시작
 
-def connected(sock, path):
-    # selector.unregister(sock.fileno())
     request = f'GET {path} HTTP/1.0\r\n\r\n'
     sock.send(request.encode())
-
     chunks = []
-    future = Future()
-    future.add_done_callback(lambda: read_chunk(sock, chunks))
-    # 해당 fd의 감시 이벤트를 READ 로 변경, READ 이벤트 감지되면 cb 실행
-    selector.modify(sock.fileno(), EVENT_READ, data=future)
-    # selector.register(sock.fileno(), EVENT_READ, data=cb)
+    while True:
+        future = Future()
+        selector.register(sock.fileno(), EVENT_READ, data=future)
+        yield future
+        selector.unregister(sock.fileno())
+
+        chunk = sock.recv(1000)
+        if chunk:
+            chunks.append(chunk)
+        else:
+            sock.close()
+            print((b''.join(chunks)).decode().split('\n')[0])
+            return
 
 start = time.time()
-get('/foo')
-get('/bar')
+Task(get('/foo'))
+Task(get('/bar'))
 
 while selector.get_map():
     for event, _ in selector.select():
